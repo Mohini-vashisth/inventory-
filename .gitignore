@@ -19,3 +19,4 @@ graphify-out/
 
 # Internal project notes (hostnames, account ids, client details): kept locally, never public
 CLAUDE.md
+inventory-demo/
