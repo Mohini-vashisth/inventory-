@@ -1,5 +1,6 @@
 {% extends "materials/base.html" %}
 
+{% block tablet_css %}{% include "materials/_portal_tablet.css" %}{% endblock %}
 {% block body_attrs %} class="ds"{% endblock %}
 {% block title %}Coil bill details{% endblock %}
 
@@ -24,7 +25,7 @@
   .total { display: flex; justify-content: space-between; font-weight: 700; font-size: 1.05rem; border-top: 2px solid var(--ds-border); padding-top: 0.8rem; margin: 0.4rem 0 1.2rem; }
   h2.sub { font-size: 1rem; margin-bottom: 0.4rem; }
   /* narrow screens drop company, coils, weight, the GST column and the total rate; the base rate, base amount and final amount stay */
-  @media (max-width: 640px) { .lots th:nth-child(n+2):nth-child(-n+4), .lots td:nth-child(n+2):nth-child(-n+4), .lots th:nth-child(6), .lots td:nth-child(6), .lots th:nth-child(7), .lots td:nth-child(7) { display: none; } .lots input { width: 6rem; } }
+  @media (max-width: 900px) { .lots th:nth-child(n+2):nth-child(-n+4), .lots td:nth-child(n+2):nth-child(-n+4), .lots th:nth-child(6), .lots td:nth-child(6), .lots th:nth-child(7), .lots td:nth-child(7) { display: none; } .lots input { width: 6rem; } }
   {% endblock %}
 
 {% block content %}
