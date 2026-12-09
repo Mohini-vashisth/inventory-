@@ -173,6 +173,8 @@ class DispatchPartsTests(PartsTestBase):
         for text in ('JOB-0001-A', 'JOB-0001-B', '1000 kg', 'Polishing', '2/5'):
             self.assertContains(page, text)
         self.assertContains(page, 'Ready to ship (every step done): <strong>0 kg</strong>')
+        order_no = f'ORD-{ProductionJob.objects.get().order.order_no:04d}'
+        self.assertContains(page, f'{order_no} · JOB-0001-A')
 
     def test_a_part_with_every_step_done_counts_as_ready(self):
         done = ProductCode.objects.create(item_code='ONE1', grade='EN1A')

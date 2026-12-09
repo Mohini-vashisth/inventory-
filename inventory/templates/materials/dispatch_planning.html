@@ -43,7 +43,7 @@
         <thead><tr><th>Part</th><th>Coil</th><th>Weight</th><th>Progress</th><th>Now at</th></tr></thead>
         <tbody>
         {% for p in r.parts %}
-          <tr><td><strong>{{ p.label }}</strong></td><td>{{ p.coil }}</td><td>{{ p.weight|floatformat:"-3" }} kg</td>
+          <tr><td><strong>ORD-{{ r.order.order_no|stringformat:"04d" }} · {{ p.label }}</strong></td><td>{{ p.coil }}</td><td>{{ p.weight|floatformat:"-3" }} kg</td>
               <td><span class="bar"><i style="width:{{ p.pct }}%"></i></span> {{ p.completed }}/{{ p.total }}</td>
               <td>{% if p.current_step %}{{ p.current_step.name }}{% else %}<strong>Ready to dispatch</strong>{% endif %}</td></tr>
         {% endfor %}
