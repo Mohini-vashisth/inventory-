@@ -54,6 +54,15 @@ class OrderCoilPickCreationTests(TestCase):
         self.assertEqual(pick.weight_allocated, self.coil.quantity)
         self.assertEqual(self.coil.weight_remaining(), 0)
 
+    def test_an_order_filled_by_another_tablet_after_the_page_check_is_refused(self):
+        with patch.object(Order, 'is_fully_picked', side_effect=[False, True]):
+            response = self.client.post(
+                reverse('pick_coil_for_order', kwargs={'order_pk': self.order.pk, 'coil_pk': self.coil.pk}),
+                {'weight_allocated': '10'},
+            )
+        self.assertContains(response, 'just fully picked')
+        self.assertEqual(OrderCoilPick.objects.count(), 0)
+
     def test_valid_pick_creates_pick_and_job(self):
         response = self.client.post(
             reverse('pick_coil_for_order', kwargs={'order_pk': self.order.pk, 'coil_pk': self.coil.pk}),

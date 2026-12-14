@@ -23,6 +23,10 @@ def _match_product_code(grade, product_type=None):
     return matches[0] if len(matches) == 1 else None
 
 
+class _OrderFilled(Exception):
+    """Another pick filled the order between the page loading and this pick being saved."""
+
+
 class _CoilOverCommitted(Exception):
     """Raised inside pick_coil_for_order's atomic block when, after actually
     writing a new pick, the coil's total used weight now exceeds its

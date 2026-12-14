@@ -97,9 +97,12 @@ def _save_bill(request, entry, after_upload='finance'):
     form = BillUploadForm(request.POST, request.FILES)
     if form.is_valid():
         replaced = entry.has_bill()
+        old_bill = entry.bill.name if replaced else ''
         entry.bill = form.cleaned_data['bill']
         entry.bill_uploaded_at = timezone.now()
         entry.save(update_fields=['bill', 'bill_uploaded_at'])
+        if old_bill and old_bill != entry.bill.name:
+            entry.bill.storage.delete(old_bill)   # the replaced file; the nightly media mirror keeps its own copy
         messages.success(request, "Bill replaced." if replaced else "Bill uploaded.")
         if after_upload != 'finance':
             return redirect(after_upload, pk=entry.pk)

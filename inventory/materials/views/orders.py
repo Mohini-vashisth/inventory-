@@ -12,7 +12,7 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
 from django.core.files.base import ContentFile
 from django.db import transaction
-from django.db.models import Count, Sum
+from django.db.models import Count, Q, Sum
 from django.http import Http404, HttpResponse, JsonResponse
 from django.urls import reverse
 from django.views.decorators.http import require_POST
@@ -183,6 +183,9 @@ def order_dashboard(request):
               .select_related('customer', 'product_code__product_type')
               .annotate(weight_cut=Sum('coil_picks__weight_allocated'))
               .order_by('-created_at'))
+    # Open orders all show; of the finished ones only the latest 50, so the page doesn't grow with the history.
+    finished = list(Order.objects.filter(status__in=('completed', 'cancelled')).order_by('-created_at').values_list('pk', flat=True)[:50])
+    orders = orders.filter(~Q(status__in=('completed', 'cancelled')) | Q(pk__in=finished))
     product_codes = ProductCode.objects.order_by('item_code')
     product_code_data = {
         str(pt.pk): {'grade': pt.grade, 'product_type': pt.product_type_id}

@@ -75,9 +75,9 @@ def _card(order):
 
 
 def _company_queries(customer):
-    """Every query that belongs to this company: linked to it once a quote was sent, or (a query still waiting for its
-    quote) carrying its name, which is how the WhatsApp bot records a company that came in through the portal."""
-    return Query.objects.filter(Q(customer=customer) | Q(company_name__iexact=customer.name))
+    """Every query linked to this company: by a sent quote, a portal query, or the chat started from its portal link.
+    Never by name: the bot saves whatever name a customer types, so a name match would show a stranger's query here."""
+    return Query.objects.filter(customer=customer)
 
 
 def _query_card(query):

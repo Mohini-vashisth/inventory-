@@ -846,11 +846,6 @@ class Query(models.Model):
 
     GST_FIELDS = ('gst_number', 'gst_address')
 
-    def order_numbers(self):
-        """["ORD-0003", ...] for the orders placed from this query's quote, oldest first. Numbers are
-        read live (they close up when an earlier order is deleted), so this is always current."""
-        return [f"ORD-{order.order_no:04d}" for order in sorted(self.orders.all(), key=lambda o: o.pk) if order.order_no]
-
     MAX_ITEMS = 3   # the bot offers 1 to 3 products; staff can add more by hand
 
     def item_list(self):
@@ -1489,6 +1484,3 @@ class Dispatch(models.Model):
 
     class Meta:
         ordering = ['planned_date', 'pk']
-
-    def is_dispatched(self):
-        return self.dispatched_at is not None

@@ -66,19 +66,22 @@ class Command(BaseCommand):
 
         timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
         backup_path = backup_dir / f'db_{timestamp}.sqlite3'
+        # Written under a name the pull and the standby ignore (not db_*.sqlite3), renamed only once it checks out.
+        tmp_path = backup_dir / f'tmp_{timestamp}.part'
         # Online backup API, not a file copy: the DB runs in WAL mode, so recent
         # commits can live only in the -wal file and a raw copy would miss them.
         source = sqlite3.connect(db_path)
-        dest = sqlite3.connect(backup_path)
+        dest = sqlite3.connect(tmp_path)
         try:
             source.backup(dest)
         finally:
             dest.close()
             source.close()
-        result = self._integrity(backup_path)
+        result = self._integrity(tmp_path)
         if result != 'ok':
-            backup_path.unlink()
+            tmp_path.unlink()
             raise CommandError(f"New backup failed the integrity check ({result}); it was deleted.")
+        tmp_path.replace(backup_path)
         self.stdout.write(self.style.SUCCESS(f"Backed up to {backup_path}"))
 
         copied, total = self._mirror_media(backup_dir / 'media')

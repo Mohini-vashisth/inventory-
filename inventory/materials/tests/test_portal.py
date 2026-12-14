@@ -353,6 +353,7 @@ class PortalQueriesTests(TestCase):
         self.home = reverse('portal_home', args=[self.acme.portal_token])
 
     def query(self, company='ACME', **extra):
+        extra.setdefault('customer', self.acme if company == 'ACME' else None)
         q = Query.objects.create(company_name=company, contact_phone='9999900000', **extra)
         QueryItem.objects.create(query=q, grade='EN8D', width=Decimal('50'), thickness=Decimal('6'), quantity=Decimal('500'))
         return q
@@ -361,6 +362,10 @@ class PortalQueriesTests(TestCase):
         quotation = Quotation.objects.create(customer=customer or self.acme, source_query=query, status='sent')
         QuotationLineItem.objects.create(quotation=quotation, description='Flat bar', quantity=Decimal('500'), rate_per_kg=Decimal('60'), gst_pct=18)
         return quotation
+
+    def test_a_query_that_only_carries_the_company_name_is_not_shown(self):
+        self.query(customer=None)
+        self.assertContains(self.client.get(self.home), 'No open queries')
 
     def test_a_query_with_no_quote_says_it_is_coming(self):
         self.query()

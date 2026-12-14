@@ -10,7 +10,7 @@ from django.core.exceptions import ValidationError
 from ..models import Material, OrderCoilPick, ProductionJob, StepLog, Order, ProductionPart
 from django.contrib import messages
 from ..decorators import employee_or_staff_required, employee_required
-from .common import _CoilOverCommitted, _parse_coil_no, _safe_get
+from .common import _CoilOverCommitted, _OrderFilled, _parse_coil_no, _safe_get
 
 
 @employee_required
@@ -196,6 +196,9 @@ def pick_coil_for_order(request, order_pk, coil_pk):
             pt = order.product_code
             try:
                 with transaction.atomic():
+                    # Re-checked inside the transaction: another tablet may have just filled the order.
+                    if order.is_fully_picked():
+                        raise _OrderFilled
                     pick = OrderCoilPick.objects.create(
                         order=order, coil=coil, weight_allocated=weight_value,
                     )
@@ -223,6 +226,8 @@ def pick_coil_for_order(request, order_pk, coil_pk):
                     if order.status == 'confirmed':
                         order.status = 'in_production'
                         order.save(update_fields=['status'])
+            except _OrderFilled:
+                error = "This order was just fully picked by someone else. Go back and check its picked coils."
             except _CoilOverCommitted:
                 error = (
                     "This coil's remaining weight changed just now — likely someone else "

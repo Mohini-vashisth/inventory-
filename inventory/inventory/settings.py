@@ -47,12 +47,11 @@ def trusted_csrf_origins(extra, public_quote_base_url):
     return origins
 
 
-# Cloudflare Tunnel terminates HTTPS at Cloudflare's edge and forwards plain
-# HTTP to this app locally, adding X-Forwarded-Proto to say what the original
-# request actually was. Without this, Django treats every such request as
-# insecure HTTP, which breaks CSRF/secure-cookie checks for anything reached
-# through the tunnel. Harmless for direct Tailscale access, which never sets
-# this header — request.is_secure() there is unaffected.
+# A proxy that terminates HTTPS (e.g. Tailscale Serve) can forward plain HTTP to
+# this app with X-Forwarded-Proto saying what the original request was. Without
+# this, Django treats such requests as insecure HTTP. Harmless for direct access,
+# which never sets the header. (Tailscale Funnel sends no such header: see the
+# CSRF note on PUBLIC_QUOTE_BASE_URL.)
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
 # Off by default: staff and the plant LAN still use plain http:// addresses, where a Secure cookie is never sent
@@ -186,8 +185,8 @@ DATABASES = {
         # timeout is how long a write waits on SQLite's single-writer lock
         # before raising "database is locked", instead of the 5s default,
         # now that two concurrent writers (WAL readers don't block, but
-        # writers still serialize) is a real scenario once Plant B and QA's
-        # extra log rows are both live.
+        # writers still serialize) is a real scenario once a second plant or
+        # QA's extra log rows are live.
         'OPTIONS': {'timeout': 20},
     }
 }

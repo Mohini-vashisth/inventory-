@@ -249,6 +249,7 @@ class FinanceDashboardTests(FinanceTestCase):
         response = self.client.post(url, {'bill': bill_file('second.pdf')}, follow=True)
         self.assertContains(response, 'Bill replaced.')
         self.assertNotEqual(NonCoilEntry.objects.get(pk=entry.pk).bill.name, first)
+        self.assertFalse(NonCoilEntry.objects.get(pk=entry.pk).bill.storage.exists(first))
 
     def test_a_file_type_that_is_not_a_bill_is_refused(self):
         entry = NonCoilEntry.objects.create(category='DIES', company='ABC')

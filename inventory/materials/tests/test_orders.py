@@ -44,6 +44,15 @@ class OrderNumberingTests(TestCase):
     def setUp(self):
         self.customer = Customer.objects.create(name='Numbering Test Co')
 
+    def test_dashboard_lists_every_open_order_but_only_the_latest_50_finished(self):
+        from django.contrib.auth.models import User
+        self.client.force_login(User.objects.create_user('boss', is_staff=True, password='x'))
+        for _ in range(52):
+            Order.objects.create(customer=self.customer, quantity=10, status='completed')
+        Order.objects.create(customer=self.customer, quantity=10, status='pending')
+        shown = self.client.get(reverse('order_dashboard')).context['orders']
+        self.assertEqual(len(shown), 51)
+
     def test_order_no_assigned_sequentially(self):
         first = Order.objects.create(customer=self.customer, quantity=10)
         second = Order.objects.create(customer=self.customer, quantity=10)

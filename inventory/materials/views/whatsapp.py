@@ -625,8 +625,10 @@ def _start_portal_chat(phone, ref, sent_at, send_next=True):
     return query
 
 
-def _adopt_company(query, customer, send_next=True):
-    """The chat is from a company already on file: use its details and go straight to the product questions."""
+def _adopt_company(query, customer, send_next=True, link=False):
+    """The chat is from a company already on file: use its details and go straight to the product questions.
+    Only `link` (the person came through that company's own portal link) ties the query to the company; a typed name
+    could be anyone's, so it must not make the query show on that company's portal."""
     known = (Query.objects.filter(company_name__iexact=customer.name).exclude(pk=query.pk).exclude(gst_number='')
              .order_by('-created_at').first())
     query.company_name = customer.name
@@ -636,8 +638,10 @@ def _adopt_company(query, customer, send_next=True):
     query.skip_company_details = True
     query.bot_stage = ''
     query.pending_value = {}
+    if link:
+        query.customer = customer
     query.save(update_fields=['company_name', 'contact_email', 'gst_number', 'gst_address',
-                              'skip_company_details', 'bot_stage', 'pending_value'])
+                              'skip_company_details', 'bot_stage', 'pending_value', 'customer'])
     if send_next:
         _advance_whatsapp_query(query, intro=WHATSAPP_PORTAL_THANKS)
 
@@ -647,7 +651,7 @@ def _portal_reply(query, text, send_next=True):
     if query.bot_stage == 'portal_confirm':
         customer = Customer.objects.filter(pk=query.pending_value.get('customer') or 0).first()
         if customer and _says_yes(text):
-            _adopt_company(query, customer, send_next)
+            _adopt_company(query, customer, send_next, link=True)
         elif _says_no(text) or not customer:
             query.bot_stage, query.pending_value = 'portal_name', {}
             query.save(update_fields=['bot_stage', 'pending_value'])
