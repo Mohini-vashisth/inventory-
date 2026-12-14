@@ -231,6 +231,36 @@ class EmployeeLoginThrottleTests(TestCase):
         self.assertTrue(self.client.session.get('employee_auth'))
 
 
+class OwnerLoginThrottleTests(TestCase):
+    """The owner password logins (the app's own page and Django's /admin/) lock an IP out after repeated failures."""
+
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+        self.addCleanup(cache.clear)
+        User.objects.create_user('owner', password='right-password', is_staff=True)
+
+    def _wrong(self, url, times):
+        for _ in range(times):
+            self.client.post(url, {'username': 'owner', 'password': 'wrong'})
+
+    def test_owner_login_page_locks_out_even_the_right_password(self):
+        self._wrong(reverse('admin_login'), settings.EMPLOYEE_LOGIN_MAX_FAILURES)
+        response = self.client.post(reverse('admin_login'), {'username': 'owner', 'password': 'right-password'})
+        self.assertContains(response, 'Too many incorrect attempts')
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_django_admin_login_locks_out_too(self):
+        self._wrong('/admin/login/', settings.EMPLOYEE_LOGIN_MAX_FAILURES)
+        response = self.client.post('/admin/login/', {'username': 'owner', 'password': 'right-password'})
+        self.assertEqual(response.status_code, 429)
+
+    def test_right_password_before_the_limit_still_works(self):
+        self._wrong(reverse('admin_login'), settings.EMPLOYEE_LOGIN_MAX_FAILURES - 1)
+        self.client.post(reverse('admin_login'), {'username': 'owner', 'password': 'right-password'})
+        self.assertIn('_auth_user_id', self.client.session)
+
+
 class EmployeePinSettingTests(SimpleTestCase):
     def _import_settings(self, **env):
         import os

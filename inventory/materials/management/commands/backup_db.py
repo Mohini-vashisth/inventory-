@@ -7,8 +7,12 @@ Schedule this — it does nothing by itself:
   cron (Mac/Linux):   0 2 * * *  cd /path/to/inventory && python3 manage.py backup_db
   Task Scheduler (Windows): run `python manage.py backup_db` daily.
 """
+import os
 import shutil
 import sqlite3
+import urllib.error
+import urllib.parse
+import urllib.request
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -26,6 +30,33 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
+        try:
+            self._backup(options)
+        except Exception as error:
+            self._ping('down', f"backup failed: {error}")
+            raise
+        self._ping('up', 'backup ok')
+
+    @staticmethod
+    def _integrity(path):
+        check = sqlite3.connect(path)
+        try:
+            return check.execute('PRAGMA integrity_check').fetchone()[0]
+        finally:
+            check.close()
+
+    def _ping(self, status, message):
+        """Tells an Uptime Kuma push monitor (BACKUP_PING_URL) how the backup went; the monitor turns red when no
+        'up' ping arrives in time, which also catches the scheduled task vanishing. Never fails the backup itself."""
+        url = os.environ.get('BACKUP_PING_URL', '').strip()
+        if not url:
+            return
+        try:
+            urllib.request.urlopen(f"{url}{'&' if '?' in url else '?'}{urllib.parse.urlencode({'status': status, 'msg': message})}", timeout=10).close()
+        except (urllib.error.URLError, OSError) as error:
+            self.stderr.write(f"Could not reach BACKUP_PING_URL: {error}")
+
+    def _backup(self, options):
         db_path = Path(settings.DATABASES['default']['NAME'])
         if not db_path.exists():
             raise CommandError(f"Database file not found at {db_path}")
@@ -44,6 +75,10 @@ class Command(BaseCommand):
         finally:
             dest.close()
             source.close()
+        result = self._integrity(backup_path)
+        if result != 'ok':
+            backup_path.unlink()
+            raise CommandError(f"New backup failed the integrity check ({result}); it was deleted.")
         self.stdout.write(self.style.SUCCESS(f"Backed up to {backup_path}"))
 
         copied, total = self._mirror_media(backup_dir / 'media')

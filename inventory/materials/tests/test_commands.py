@@ -235,6 +235,48 @@ class BackupDbCommandTests(SimpleTestCase):
         self.assertEqual(rows, ['only-in-wal'])
 
 
+class BackupPingAndIntegrityTests(SimpleTestCase):
+    def _run(self, integrity='ok', env=None):
+        import sqlite3
+        from io import StringIO
+        from unittest import mock
+        from django.core.management import call_command
+
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / 'db.sqlite3'
+            conn = sqlite3.connect(db)
+            conn.execute("CREATE TABLE t (x)")
+            conn.commit()
+            conn.close()
+            databases = {'default': {'ENGINE': 'django.db.backends.sqlite3', 'NAME': db}}
+            with override_settings(DATABASES=databases, BASE_DIR=Path(tmp), MEDIA_ROOT=Path(tmp) / 'm'), \
+                    mock.patch.dict('os.environ', env or {}), \
+                    mock.patch('urllib.request.urlopen') as urlopen, \
+                    mock.patch('materials.management.commands.backup_db.Command._integrity', return_value=integrity):
+                try:
+                    call_command('backup_db', stdout=StringIO(), stderr=StringIO())
+                    error = None
+                except Exception as e:
+                    error = e
+                return urlopen, error, list((Path(tmp) / 'db_backups').glob('db_*.sqlite3'))
+
+    def test_good_backup_pings_up(self):
+        urlopen, error, backups = self._run(env={'BACKUP_PING_URL': 'http://kuma/api/push/abc'})
+        self.assertIsNone(error)
+        self.assertIn('status=up', urlopen.call_args[0][0])
+
+    def test_no_ping_url_means_no_request(self):
+        urlopen, error, _ = self._run(env={'BACKUP_PING_URL': ''})
+        self.assertIsNone(error)
+        urlopen.assert_not_called()
+
+    def test_a_snapshot_that_fails_the_integrity_check_is_deleted_and_pings_down(self):
+        urlopen, error, backups = self._run(integrity='*** in database main ***', env={'BACKUP_PING_URL': 'http://kuma/x'})
+        self.assertIsNotNone(error)
+        self.assertEqual(backups, [])
+        self.assertIn('status=down', urlopen.call_args[0][0])
+
+
 class BackupMediaMirrorTests(SimpleTestCase):
     def setUp(self):
         import sqlite3

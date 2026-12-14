@@ -1,6 +1,7 @@
 """Employee PIN login/logout, the admin login page, and the public home page."""
 
-from django.contrib import messages
+from django.contrib import admin, messages
+from django.http import HttpResponse
 from django.shortcuts import render, redirect
 from django.contrib.auth import authenticate, login, logout
 from django.conf import settings
@@ -44,15 +45,45 @@ def _client_ip(request):
     return forwarded if addr in settings.TRUSTED_PROXY_IPS and forwarded else addr
 
 
+def login_lockout_message(request, scope='login'):
+    """A message when this client IP has failed too often for `scope` (the shared codes and the owner password
+    logins count separately), else ''."""
+    if cache.get(f"{scope}-failures:{_client_ip(request)}", 0) >= settings.EMPLOYEE_LOGIN_MAX_FAILURES:
+        return f"Too many incorrect attempts. Try again in {settings.EMPLOYEE_LOGIN_LOCKOUT_SECONDS // 60} minutes."
+    return ''
+
+
+def record_login_failure(request, scope='login'):
+    key = f"{scope}-failures:{_client_ip(request)}"
+    cache.add(key, 0, settings.EMPLOYEE_LOGIN_LOCKOUT_SECONDS)
+    try:
+        cache.incr(key)
+    except ValueError:
+        cache.set(key, 1, settings.EMPLOYEE_LOGIN_LOCKOUT_SECONDS)
+
+
+def throttled_admin_site_login(request, extra_context=None):
+    """Django's own /admin/ login with the same per-IP lockout as the owner login page (scope 'owner')."""
+    if request.method == "POST" and login_lockout_message(request, 'owner'):
+        return HttpResponse(login_lockout_message(request, 'owner'), status=429)
+    response = admin.site.login(request, extra_context)
+    if request.method == "POST":
+        if response.status_code == 302:
+            cache.delete(f"owner-failures:{_client_ip(request)}")
+        else:
+            record_login_failure(request, 'owner')
+    return response
+
+
 def _check_code(request):
     """The one login for the shared codes. The typed code is compared with both the employee PIN and the finance
     code, and whichever it matches sets that role's session flag. Throttled per client IP (a wrong code counts;
     too many locks that IP out, even for a right code). Returns (role, error): a role when it matched, otherwise
     an error message. A wrong code gets one message whichever role it was meant for."""
+    locked = login_lockout_message(request)
+    if locked:
+        return None, locked
     key = f"login-failures:{_client_ip(request)}"
-    if cache.get(key, 0) >= settings.EMPLOYEE_LOGIN_MAX_FAILURES:
-        minutes = settings.EMPLOYEE_LOGIN_LOCKOUT_SECONDS // 60
-        return None, f"Too many incorrect attempts. Try again in {minutes} minutes."
     typed = request.POST.get('pin', '')
     # Both comparisons always run, so the time taken doesn't hint at which code is closer.
     is_employee = access_codes.code_matches('employee', typed)
@@ -63,11 +94,7 @@ def _check_code(request):
         # The session holds the code's current version, so a later change of the code signs this browser out.
         request.session[ROLE_SESSION_FLAGS[role]] = access_codes.session_token(role)
         return role, None
-    cache.add(key, 0, settings.EMPLOYEE_LOGIN_LOCKOUT_SECONDS)
-    try:
-        cache.incr(key)
-    except ValueError:
-        cache.set(key, 1, settings.EMPLOYEE_LOGIN_LOCKOUT_SECONDS)
+    record_login_failure(request)
     return None, "Incorrect code."
 
 
@@ -128,13 +155,16 @@ def admin_login(request):
     if request.method == "POST":
         username = request.POST.get("username")
         password = request.POST.get("password")
-        user = authenticate(request, username=username, password=password)
+        locked = login_lockout_message(request, 'owner')
+        user = None if locked else authenticate(request, username=username, password=password)
 
         if user is not None:
             login(request, user)
+            cache.delete(f"owner-failures:{_client_ip(request)}")
             return redirect(next_url)
-        else:
-            return render(request, "materials/admin_login.html", {"error": "Invalid credentials", "next": next_url})
+        if not locked:
+            record_login_failure(request, 'owner')
+        return render(request, "materials/admin_login.html", {"error": locked or "Invalid credentials", "next": next_url})
 
     return render(request, "materials/admin_login.html", {"next": next_url})
 

@@ -18,6 +18,7 @@ from django.contrib import admin
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 
+from materials.views.auth import throttled_admin_site_login
 from materials.api import MaterialViewSet, OrderViewSet, ProductionJobViewSet, ProductCodeViewSet
 
 router = DefaultRouter()
@@ -27,6 +28,7 @@ router.register('jobs', ProductionJobViewSet, basename='api-job')
 router.register('product-codes', ProductCodeViewSet, basename='api-product-code')
 
 urlpatterns = [
+    path('admin/login/', throttled_admin_site_login),
     path('admin/', admin.site.urls),
     path('api/', include(router.urls)),
     path('api-auth/', include('rest_framework.urls')),
