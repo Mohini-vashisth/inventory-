@@ -9,7 +9,7 @@ from decimal import Decimal
 from unittest.mock import patch
 from django.contrib.auth.models import User
 from django.contrib.messages import get_messages
-from django.db.models import Max
+from django.db import IntegrityError
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -17,7 +17,7 @@ from django.utils import timezone
 from .helpers import create_query
 from ..models import (
     QueryItem,
-    AllowedCoilSpec, Customer, Material, Order, OrderCoilPick, ProductType, ProductCode, Query, Quotation,
+    AllowedCoilSpec, Customer, Material, Order, OrderCoilPick, OrderCounter, ProductType, ProductCode, Query, Quotation,
     QuotationLineItem,
 )
 
@@ -25,24 +25,14 @@ from ..models import (
 COMPANY_DETAILS = {'company-gst_number': '27ABCDE1234F1Z5', 'company-gst_address': '12 Mill Road'}
 
 
-class OrderNumberRaceTests(TestCase):
-    def test_a_stale_maximum_is_retried_instead_of_failing(self):
-        customer = Customer.objects.create(name='Race Co')
-        Order.objects.create(customer=customer, quantity=1)
-        real = Order.objects.aggregate
-        stale = {'order_no__max': 0}   # what a second request sees when both read before either saves
-        with patch.object(Order.objects, 'aggregate', side_effect=[stale, real(Max('order_no'))]):
-            second = Order.objects.create(customer=customer, quantity=1)
-        self.assertEqual(second.order_no, 2)
-
-
 class OrderNumberingTests(TestCase):
-    """order_no is assigned sequentially and kept gap-free — deleting an
-    order renumbers every order after it down by one, unlike coil_no/job_no
-    which are never reused (see the post_delete receiver in models.py)."""
+    """An order number is never changed or reused: customers have it on PDFs."""
 
     def setUp(self):
         self.customer = Customer.objects.create(name='Numbering Test Co')
+
+    def _order(self):
+        return Order.objects.create(customer=self.customer, quantity=10)
 
     def test_dashboard_lists_every_open_order_but_only_the_latest_50_finished(self):
         from django.contrib.auth.models import User
@@ -59,53 +49,27 @@ class OrderNumberingTests(TestCase):
         third = Order.objects.create(customer=self.customer, quantity=10)
         self.assertEqual([first.order_no, second.order_no, third.order_no], [1, 2, 3])
 
-    def test_deleting_middle_order_renumbers_later_ones_down(self):
-        first = Order.objects.create(customer=self.customer, quantity=10)
-        second = Order.objects.create(customer=self.customer, quantity=10)
-        third = Order.objects.create(customer=self.customer, quantity=10)
-
+    def test_deleting_orders_never_changes_or_reuses_a_number(self):
+        first, second, third = self._order(), self._order(), self._order()
         second.delete()
-
-        first.refresh_from_db()
         third.refresh_from_db()
-        self.assertEqual(first.order_no, 1)
-        self.assertEqual(third.order_no, 2)  # was 3, shifted down to close the gap
+        self.assertEqual(third.order_no, 3)
+        Order.objects.filter(pk__in=[first.pk, third.pk]).delete()
+        self.assertEqual(self._order().order_no, 4)
 
-    def test_deleting_last_order_leaves_earlier_ones_unchanged(self):
-        first = Order.objects.create(customer=self.customer, quantity=10)
-        second = Order.objects.create(customer=self.customer, quantity=10)
+    def test_a_failed_save_does_not_use_up_a_number(self):
+        with self.assertRaises(IntegrityError):
+            Order.objects.create(customer=self.customer)   # no quantity
+        self.assertEqual(self._order().order_no, 1)
 
-        second.delete()
-
-        first.refresh_from_db()
-        self.assertEqual(first.order_no, 1)
-
-    def test_next_order_after_a_delete_continues_from_the_compacted_sequence(self):
-        Order.objects.create(customer=self.customer, quantity=10)
-        second = Order.objects.create(customer=self.customer, quantity=10)
-        second.delete()
-
-        third = Order.objects.create(customer=self.customer, quantity=10)
-        self.assertEqual(third.order_no, 2)  # fills the slot vacated by the delete
-
-    def test_bulk_delete_still_compacts_correctly(self):
-        orders = [Order.objects.create(customer=self.customer, quantity=10) for _ in range(5)]
-        Order.objects.filter(pk__in=[orders[1].pk, orders[3].pk]).delete()  # delete #2 and #4
-
-        remaining_order_nos = sorted(
-            Order.objects.filter(pk__in=[o.pk for o in orders if o.pk not in (orders[1].pk, orders[3].pk)])
-            .values_list('order_no', flat=True)
-        )
-        self.assertEqual(remaining_order_nos, [1, 2, 3])
+    def test_a_missing_counter_carries_on_from_the_highest_order(self):
+        self._order()
+        OrderCounter.objects.all().delete()
+        self.assertEqual(self._order().order_no, 2)
 
     def test_str_shows_order_no_not_pk(self):
-        """A gap from an earlier delete means order_no and pk can diverge —
-        the display string must use order_no."""
-        first = Order.objects.create(customer=self.customer, quantity=10)
-        first.delete()
-        second = Order.objects.create(customer=self.customer, quantity=10)
-        self.assertNotEqual(second.pk, second.order_no)
-        self.assertIn(f'ORD-{second.order_no:04d}', str(second))
+        order = Order.objects.create(pk=50, customer=self.customer, quantity=10)
+        self.assertIn('ORD-0001', str(order))
 
 
 class RawMaterialAvailabilityTests(TestCase):

@@ -7,8 +7,6 @@ from django.core.validators import FileExtensionValidator, MaxValueValidator, Mi
 from django.db import IntegrityError, models, transaction
 from django.contrib.auth.models import User
 from django.db.models.functions import Coalesce
-from django.db.models.signals import post_delete
-from django.dispatch import receiver
 from django.utils import timezone
 
 
@@ -981,7 +979,7 @@ class Quotation(models.Model):
     — a draft that's abandoned and deleted must never have consumed a
     number, since QUO-#### is a permanent record of what was actually
     quoted, the same "never renumbered, never reused" guarantee order_no
-    deliberately does NOT have (see Order.order_no's own docs).
+    has (see OrderCounter).
 
     Mirrors the client's real, existing (previously non-app) quotation
     format: header fields (ref/rev numbers, sales person, subject), one or
@@ -1161,6 +1159,21 @@ class QuotationLineItem(models.Model):
         return f"{self.description} — {self.quantity} {self.unit}"
 
 
+class OrderCounter(models.Model):
+    """The last order number handed out (one row). Kept apart from the orders so that a
+    deleted order's number is never given to another: customers have it on PDFs."""
+    last = models.PositiveIntegerField(default=0)
+
+    @classmethod
+    def take(cls):
+        # Call inside a transaction. The update comes first so it takes the write lock:
+        # two saves at once cannot read the same number.
+        if not cls.objects.filter(pk=1).update(last=models.F('last') + 1):
+            highest = Order.objects.aggregate(models.Max('order_no'))['order_no__max'] or 0
+            cls.objects.create(pk=1, last=highest + 1)
+        return cls.objects.get(pk=1).last
+
+
 class Order(models.Model):
     STATUS_CHOICES = [
         ('pending',       'Pending'),
@@ -1182,10 +1195,8 @@ class Order(models.Model):
 
     order_no = models.PositiveIntegerField(
         unique=True, editable=False, null=True,
-        help_text="Displayed as ORD-####. Assigned sequentially on creation and "
-                  "kept gap-free — deleting an order renumbers every order after "
-                  "it down by one (see the post_delete receiver below), unlike "
-                  "coil_no/job_no which are never reused.",
+        help_text="Displayed as ORD-####. Assigned on creation and never changed or "
+                  "reused: deleting an order leaves a gap (see OrderCounter).",
     )
     customer              = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name='orders')
     source_query          = models.ForeignKey(Query, on_delete=models.SET_NULL, null=True, blank=True, related_name='orders')
@@ -1252,7 +1263,14 @@ class Order(models.Model):
 
     def save(self, *args, **kwargs):
         if self.order_no is None:
-            return _save_with_next_number(self, 'order_no', lambda: super(Order, self).save(*args, **kwargs))
+            # One transaction, so a save that fails gives its number back.
+            with transaction.atomic():
+                self.order_no = OrderCounter.take()
+                try:
+                    return super().save(*args, **kwargs)
+                except Exception:
+                    self.order_no = None
+                    raise
         super().save(*args, **kwargs)
 
     def __str__(self):
@@ -1451,24 +1469,6 @@ class Order(models.Model):
         if available is None:
             return None
         return available >= self.quantity
-
-
-@receiver(post_delete, sender=Order)
-def _close_order_number_gap(sender, instance, **kwargs):
-    """Deleting an order (a mistaken entry, test data, etc.) must not leave a
-    permanent hole in the numbering — unlike coil_no/job_no, which are never
-    reused because they may already be on a physical tag, an order number is
-    just an internal reference nobody prints ahead of time. Renumbers every
-    remaining order sequentially from 1, so gaps never persist.
-
-    Processing in ascending order_no and assigning targets 1, 2, 3... is safe
-    against the unique constraint: each target slot was either the original
-    gap or was just vacated by the previous row in this same loop, so it's
-    always free by the time it's claimed. Runs once per deleted row even in a
-    bulk delete — redundant but harmless at this app's order volumes."""
-    for i, order in enumerate(Order.objects.order_by('order_no'), start=1):
-        if order.order_no != i:
-            Order.objects.filter(pk=order.pk).update(order_no=i)
 
 
 class Dispatch(models.Model):

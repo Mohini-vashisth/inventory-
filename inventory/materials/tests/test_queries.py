@@ -770,13 +770,11 @@ class QueryShowsItsOrderNumbersTests(TestCase):
                 self.assertIn(f'ORD-{second.order_no:04d}</a>', html)
                 self.assertIn(reverse('order_detail', kwargs={'pk': first.pk}), html)   # each number opens its order
 
-    def test_the_number_follows_when_an_earlier_order_is_deleted(self):
+    def test_the_number_stays_when_an_earlier_order_is_deleted(self):
         earlier = Order.objects.create(customer=self.customer, quantity=1)
-        mine = Order.objects.create(customer=self.customer, source_query=self.query, quantity=5)
+        Order.objects.create(customer=self.customer, source_query=self.query, quantity=5)
+        earlier.delete()
         self.assertIn('ORD-0002', self.client.get(reverse('query_dashboard')).content.decode())
-        earlier.delete()   # order numbers close up, so the dashboard must read the current one
-        self.assertIn('ORD-0001', self.client.get(reverse('query_dashboard')).content.decode())
-        self.assertEqual(mine.pk, Order.objects.get(source_query=self.query).pk)
 
     def test_the_dashboard_does_not_query_per_row_for_orders(self):
         from django.db import connection
