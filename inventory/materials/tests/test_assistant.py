@@ -195,6 +195,19 @@ class AssistantPageTests(TransactionTestCase):
             self.client.post(self.url, {'question': 'again', 'conversation': conversation})
         ask.assert_called_once_with('again', [])
 
+    def test_the_side_panels_list_only_your_own_chats_and_files(self):
+        with self.answering(answer='ok', files=['assistant/abc/Stock.xlsx']):
+            self.client.post(self.url, {'question': 'first of mine'})
+        conversation = AssistantExchange.objects.get().conversation
+        with self.answering(answer='ok'):
+            self.client.post(self.url, {'question': 'a follow up', 'conversation': conversation})
+        page = self.client.get(self.url, {'c': 'new'})
+        self.assertEqual(page.context['chats'], [(conversation, 'first of mine')])
+        self.assertEqual(page.context['recent_files'], [('assistant/abc/Stock.xlsx', 'Stock.xlsx', conversation)])
+        self.client.force_login(User.objects.create_user('other', is_staff=True))
+        page = self.client.get(self.url)
+        self.assertEqual((page.context['chats'], page.context['recent_files']), ([], []))
+
     def test_an_api_failure_is_logged_and_shown(self):
         error = anthropic.APIConnectionError(request=httpx2.Request('POST', 'https://example.invalid'))
         with patch.object(assistant, 'ask', side_effect=error), self.assertLogs('materials.views.assistant'):

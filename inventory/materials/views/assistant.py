@@ -6,6 +6,7 @@ import uuid
 import anthropic
 from django.conf import settings
 from django.contrib import messages
+from django.db.models import Max, Min
 from django.shortcuts import redirect, render
 from django.urls import reverse
 
@@ -17,6 +18,21 @@ logger = logging.getLogger(__name__)
 
 MAX_QUESTION_CHARS = 2000
 HISTORY_TURNS = 10
+SIDEBAR_CHATS = 30
+SIDEBAR_FILES = 15
+
+
+def _past_chats(mine):
+    """[(conversation, its first question)], most recently used first."""
+    groups = list(mine.values('conversation').annotate(first=Min('pk'), last=Max('pk')).order_by('-last')[:SIDEBAR_CHATS])
+    first = mine.in_bulk([g['first'] for g in groups])
+    return [(g['conversation'], first[g['first']].question) for g in groups]
+
+
+def _recent_files(mine):
+    """[(path, name, conversation it was made in)], newest first."""
+    made = mine.exclude(files=[]).order_by('-pk')[:SIDEBAR_FILES]
+    return [(path, name, x.conversation) for x in made for path, name in x.file_links()][:SIDEBAR_FILES]
 
 
 def _conversation(value):
@@ -56,6 +72,8 @@ def assistant_page(request):
     return render(request, 'materials/assistant.html', {
         'exchanges': mine.filter(conversation=conversation).order_by('pk') if conversation else [],
         'conversation': conversation or '',
+        'chats': _past_chats(mine),
+        'recent_files': _recent_files(mine),
         'ready': bool(settings.ANTHROPIC_API_KEY),
         'max_chars': MAX_QUESTION_CHARS,
     })
