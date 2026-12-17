@@ -1159,6 +1159,24 @@ class QuotationLineItem(models.Model):
         return f"{self.description} — {self.quantity} {self.unit}"
 
 
+class AssistantExchange(models.Model):
+    """One question to the owners' assistant: what was asked, answered, looked up and spent. The log, and the
+    conversation memory (earlier turns of the same conversation are sent again with a new question)."""
+    user = models.ForeignKey(User, on_delete=models.PROTECT, related_name='+')
+    conversation = models.UUIDField(db_index=True)
+    question = models.TextField()
+    answer = models.TextField(blank=True)
+    error = models.TextField(blank=True)
+    queries = models.JSONField(default=list, blank=True)   # [{'sql':..., 'rows': n} or {'sql':..., 'error':...}]
+    files = models.JSONField(default=list, blank=True)     # Excel files made, paths under MEDIA_ROOT
+    input_tokens = models.PositiveIntegerField(default=0)
+    output_tokens = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def file_links(self):
+        return [(path, path.rsplit('/', 1)[-1]) for path in self.files]
+
+
 class OrderCounter(models.Model):
     """The last order number handed out (one row). Kept apart from the orders so that a
     deleted order's number is never given to another: customers have it on PDFs."""

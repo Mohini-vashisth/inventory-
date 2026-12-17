@@ -10,7 +10,7 @@ from django.db.models import DecimalField, F, Q, Sum, Value
 from django.db.models.functions import Coalesce
 from django import forms
 from .product_codes import canonical_grade, find_product_code, item_code_for, reserve_grade_number
-from .models import QueryItem, GateEntry, GateEntryCharge, GateEntryLot, NonCoilEntry, NonCoilBillLine, Material, OrderCoilPick, GradeOption, SizeOption, ProductType, ProductCode, AllowedCoilSpec, ProcessStep, ProductionJob, ProductionPart, StepLog, Customer, Query, Quotation, QuotationLineItem, Order
+from .models import AssistantExchange, QueryItem, GateEntry, GateEntryCharge, GateEntryLot, NonCoilEntry, NonCoilBillLine, Material, OrderCoilPick, GradeOption, SizeOption, ProductType, ProductCode, AllowedCoilSpec, ProcessStep, ProductionJob, ProductionPart, StepLog, Customer, Query, Quotation, QuotationLineItem, Order
 
 
 class GateEntryLotInline(admin.TabularInline):
@@ -751,4 +751,20 @@ class QuotationAdmin(admin.ModelAdmin):
         return False
 
     def has_change_permission(self, request, obj=None):
+        return False
+
+@admin.register(AssistantExchange)
+class AssistantExchangeAdmin(admin.ModelAdmin):
+    """The assistant's log. Read-only: a log that can be edited is not a log."""
+    list_display = ['created_at', 'user', 'question', 'input_tokens', 'output_tokens', 'error']
+    search_fields = ['question', 'answer']
+    list_filter = ['user']
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
         return False

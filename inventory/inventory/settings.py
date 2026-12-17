@@ -80,6 +80,10 @@ WHATSAPP_PHONE_NUMBER_ID = os.environ.get('WHATSAPP_PHONE_NUMBER_ID', '')
 if 'test' in sys.argv:   # a test run must never reach Meta with the real token from .env (an unmocked send would be a real message)
     WHATSAPP_ACCESS_TOKEN = WHATSAPP_PHONE_NUMBER_ID = ''
 
+# The owners' AI assistant (materials/assistant.py). Blank key = not set up. Blank in tests: a real call costs money.
+ANTHROPIC_API_KEY = '' if 'test' in sys.argv else os.environ.get('ANTHROPIC_API_KEY', '')
+ASSISTANT_MODEL = os.environ.get('ASSISTANT_MODEL', 'claude-sonnet-5-5')
+
 # Printed on the official PDF quotation (materials/pdf.py::generate_quotation_pdf).
 # Blank defaults are deliberate — an incomplete-looking PDF is a visible
 # reminder to fill these in with the real business details before this

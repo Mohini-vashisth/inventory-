@@ -1,0 +1,55 @@
+{% extends "materials/base.html" %}
+
+{% block body_attrs %} class="ds"{% endblock %}
+{% block title %}Assistant{% endblock %}
+
+{% block css %}
+    .page { max-width: 1000px; }
+    .turn { margin-bottom: 1.25rem; }
+    .question { background: var(--ds-accent-soft); border-radius: 12px; padding: 0.75rem 1rem; margin: 0 0 0.6rem auto; width: fit-content; max-width: 85%; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .answer { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+    .file { display: inline-block; margin-top: 0.75rem; font-weight: 600; color: var(--ds-accent); }
+    details { margin-top: 0.75rem; font-size: 0.82rem; color: var(--ds-muted); }
+    pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0.4rem 0; }
+    textarea { min-height: 5rem; margin-bottom: 0.75rem; }
+{% endblock %}
+
+{% block content %}
+<div class="page">
+  <div class="ds-top">
+    <a href="{% url 'staff_home' %}" class="back-link">← Back to dashboard</a>
+    <a href="{% url 'assistant' %}?c=new" class="back-link">＋ New chat</a>
+  </div>
+  <h1>Assistant</h1>
+  <p class="subtitle">Ask about your stock, orders, queries, quotations and dispatch. It can only look, never change anything. Check important figures before acting on them.</p>
+
+  {% for message in messages %}<div class="alert alert-{{ message.tags }}">{{ message }}</div>{% endfor %}
+  {% if not ready %}<div class="alert alert-warning">The assistant is not set up yet: it has no API key.</div>{% endif %}
+
+  {% for exchange in exchanges %}
+  <div class="turn">
+    <div class="question">{{ exchange.question }}</div>
+    <div class="card">
+      {% if exchange.error %}<div class="error-msg">No answer: the assistant could not be reached. Please try again.</div>
+      {% else %}<div class="answer">{{ exchange.answer }}</div>{% endif %}
+      {% for path, name in exchange.file_links %}<a class="file" href="{% url 'serve_media' path %}">⬇ {{ name }}</a><br>{% endfor %}
+      {% if exchange.queries %}
+      <details><summary>What was looked up</summary>
+        {% for query in exchange.queries %}<pre>{{ query.sql }}</pre>{% if query.error %}<div>Refused: {{ query.error }}</div>{% else %}<div>{{ query.rows }} row{{ query.rows|pluralize }}</div>{% endif %}{% endfor %}
+      </details>
+      {% endif %}
+    </div>
+  </div>
+  {% endfor %}
+
+  {% if ready %}
+  <form method="post" action="{% url 'assistant' %}" class="card" onsubmit="this.querySelector('button').disabled = true; this.querySelector('button').textContent = 'Working… this can take a minute';">
+    {% csrf_token %}
+    <input type="hidden" name="conversation" value="{{ conversation }}">
+    <label for="question">Your question</label>
+    <textarea id="question" name="question" maxlength="{{ max_chars }}" required></textarea>
+    <button type="submit" class="btn-submit">Ask</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}
