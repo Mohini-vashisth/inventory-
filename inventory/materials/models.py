@@ -1169,9 +1169,13 @@ class AssistantExchange(models.Model):
     error = models.TextField(blank=True)
     queries = models.JSONField(default=list, blank=True)   # [{'sql':..., 'rows': n} or {'sql':..., 'error':...}]
     files = models.JSONField(default=list, blank=True)     # Excel files made, paths under MEDIA_ROOT
+    upload = models.CharField(max_length=200, blank=True)  # a file attached to this question, same place
     input_tokens = models.PositiveIntegerField(default=0)
     output_tokens = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    def upload_name(self):
+        return self.upload.rsplit('/', 1)[-1]
 
     def file_links(self):
         return [(path, path.rsplit('/', 1)[-1]) for path in self.files]

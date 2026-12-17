@@ -1,4 +1,5 @@
 {% extends "materials/base.html" %}
+{% load answer_format %}
 
 {% block body_attrs %} class="ds"{% endblock %}
 {% block title %}Assistant{% endblock %}
@@ -27,7 +28,15 @@
     .turn { margin-bottom: 1.25rem; }
     .question { background: #b4531f; color: #fff; border-radius: 16px 16px 4px 16px; padding: 0.7rem 1rem; margin: 0 0 0.6rem auto; width: fit-content; max-width: 85%; white-space: pre-wrap; overflow-wrap: anywhere; }
     .bubble { background: #fff; border: 1px solid #e2e4e0; border-radius: 16px 16px 16px 4px; padding: 0.9rem 1.1rem; max-width: 92%; width: fit-content; }
-    .answer { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
+    .answer { overflow-wrap: anywhere; line-height: 1.55; }
+    .answer .text { white-space: pre-wrap; }
+    .table-wrap { overflow-x: auto; margin: 0.6rem 0; }
+    .ds .table-wrap table { width: auto; border: 1px solid #e2e4e0; }
+    .ds .table-wrap th, .ds .table-wrap td { padding: 0.35rem 0.75rem; white-space: nowrap; }
+    .attached { display: block; width: fit-content; margin: 0 0 0.4rem auto; font-size: 0.8rem; color: var(--ds-muted); text-decoration: none; }
+    .ds .composer .attach { display: flex; align-items: center; justify-content: center; width: 3rem; height: 3rem; border: 1px solid #cfd4cc; border-radius: 10px; background: #fff; cursor: pointer; font-size: 1.2rem; margin: 0; }
+    .ds .composer .attach:focus-within { border-color: var(--ds-accent); }
+    .ds .composer .attach input { position: absolute; width: 1px; height: 1px; opacity: 0; }
     .file { display: flex; align-items: center; gap: 0.6rem; width: fit-content; margin-top: 0.8rem; padding: 0.6rem 0.9rem; border: 1px solid #e2e4e0; border-radius: 10px; font-weight: 600; color: var(--ds-accent); text-decoration: none; overflow-wrap: anywhere; }
     .file:hover { background: var(--ds-accent-soft); }
     .file b { background: var(--ds-accent); color: #fff; border-radius: 5px; padding: 0.15rem 0.35rem; font-size: 0.7rem; }
@@ -81,15 +90,16 @@
   <div id="chat">
   {% for exchange in exchanges %}
   <div class="turn">
+    {% if exchange.upload %}<a class="attached" href="{% url 'serve_media' exchange.upload %}">📎 {{ exchange.upload_name }}</a>{% endif %}
     <div class="question">{{ exchange.question }}</div>
     <div class="bubble">
       {% if exchange.error %}<div class="error-msg">No answer: the assistant could not be reached. Please try again.</div>
-      {% else %}<div class="answer">{{ exchange.answer }}</div>{% endif %}
+      {% else %}<div class="answer">{{ exchange.answer|answer_html }}</div>{% endif %}
       {% for path, name in exchange.file_links %}<a class="file" href="{% url 'serve_media' path %}"><b>XLSX</b> {{ name }} ⬇</a>{% endfor %}
       {% if not exchange.error %}
       <div class="actions">
-        <button type="button" class="copy">Copy</button>
-        {% if ready %}<button type="button" class="reply" data-id="{{ exchange.pk }}">Reply</button>{% endif %}
+        <button type="button" class="copy" data-text="{{ exchange.answer }}">Copy</button>
+        {% if ready %}<button type="button" class="reply" data-id="{{ exchange.pk }}" data-text="{{ exchange.answer }}">Reply</button>{% endif %}
       </div>
       {% endif %}
       {% if exchange.queries %}
@@ -112,11 +122,13 @@
   </div>
   {% endif %}
   <div class="dock">
-  <div class="replying" hidden><span></span><button type="button" aria-label="Cancel reply">✕</button></div>
-  <form method="post" action="{% url 'assistant' %}" class="composer" id="ask">
+  <div class="replying file-chip" hidden><span></span><button type="button" aria-label="Remove file">✕</button></div>
+  <div class="replying quote-chip" hidden><span></span><button type="button" aria-label="Cancel reply">✕</button></div>
+  <form method="post" action="{% url 'assistant' %}" class="composer" id="ask" enctype="multipart/form-data">
     {% csrf_token %}
     <input type="hidden" name="conversation" value="{{ conversation }}">
     <input type="hidden" name="reply_to" value="">
+    <label class="attach" title="Attach an Excel, CSV, PDF or photo">📎<input type="file" name="file" accept=".xlsx,.xlsm,.csv,.pdf,.jpg,.jpeg,.png,.webp" aria-label="Attach a file"></label>
     <textarea name="question" aria-label="Your question" placeholder="Ask a question…" maxlength="{{ max_chars }}" required></textarea>
     <button type="submit">Ask</button>
   </form>
@@ -154,7 +166,15 @@
       document.querySelectorAll('.starters button').forEach(function (button) {
         button.addEventListener('click', function () { box.value = button.textContent; form.requestSubmit(); });
       });
-      var replying = document.querySelector('.replying');
+      var replying = document.querySelector('.quote-chip'), chip = document.querySelector('.file-chip');
+      var picker = form.elements.file;
+      function showFile() {
+        var chosen = picker.files[0];
+        chip.querySelector('span').textContent = chosen ? '📎 ' + chosen.name : '';
+        chip.hidden = !chosen;
+      }
+      picker.addEventListener('change', showFile);
+      chip.querySelector('button').addEventListener('click', function () { picker.value = ''; showFile(); });
       function replyTo(id, text) {
         form.elements.reply_to.value = id;
         replying.querySelector('span').textContent = 'Replying to: ' + text;
@@ -162,7 +182,7 @@
       }
       document.querySelectorAll('.reply').forEach(function (button) {
         button.addEventListener('click', function () {
-          replyTo(button.dataset.id, button.closest('.bubble').querySelector('.answer').textContent);
+          replyTo(button.dataset.id, button.dataset.text);
           box.focus();
         });
       });
@@ -176,7 +196,7 @@
   {% include "materials/_copy_link_script.html" %}
   <script>
     document.querySelectorAll('.copy').forEach(function (button) {
-      button.addEventListener('click', function () { copyLink(button.closest('.bubble').querySelector('.answer').textContent, button); });
+      button.addEventListener('click', function () { copyLink(button.dataset.text, button); });
     });
   </script>
   </div>

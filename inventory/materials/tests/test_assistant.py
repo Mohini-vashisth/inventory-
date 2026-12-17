@@ -2,6 +2,7 @@
 
 import sqlite3
 import tempfile
+from io import BytesIO
 
 import anthropic
 import httpx2
@@ -11,13 +12,16 @@ from unittest.mock import patch
 
 from django.conf import settings
 from django.contrib.auth.models import User
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 from django.test import TransactionTestCase, override_settings
-from openpyxl import load_workbook
+from openpyxl import Workbook, load_workbook
+from PIL import Image
 
 from .. import assistant, assistant_db
 from ..assistant_db import run_query
 from ..assistant_excel import make_spreadsheet
+from ..templatetags.answer_format import answer_html
 from ..models import AssistantExchange, Customer, Material, Order, OrderCoilPick
 
 
@@ -183,7 +187,7 @@ class AssistantPageTests(TransactionTestCase):
         self.assertEqual((logged.user, logged.question, logged.output_tokens), (self.owner, 'How many?', 2))
         with self.answering(answer='3') as ask:
             self.client.post(self.url, {'question': 'And last month?', 'conversation': logged.conversation})
-        ask.assert_called_once_with('And last month?', [('How many?', '<b>12</b>')])
+        ask.assert_called_once_with('And last month?', [('How many?', '<b>12</b>')], ())
 
     def test_another_owner_does_not_see_or_continue_it(self):
         with self.answering(answer='private answer'):
@@ -193,7 +197,7 @@ class AssistantPageTests(TransactionTestCase):
         self.assertNotContains(self.client.get(self.url, {'c': conversation}), 'private answer')
         with self.answering(answer='x') as ask:
             self.client.post(self.url, {'question': 'again', 'conversation': conversation})
-        ask.assert_called_once_with('again', [])
+        ask.assert_called_once_with('again', [], ())
 
     def test_the_side_panels_list_only_your_own_chats_and_files(self):
         with self.answering(answer='ok', files=['assistant/abc/Stock.xlsx']):
@@ -238,3 +242,54 @@ class AssistantPageTests(TransactionTestCase):
 
     def test_the_log_is_hidden_from_the_assistant_itself(self):
         self.assertNotIn('materials_assistantexchange', assistant.schema_text())
+
+
+class AnswerTableTests(TransactionTestCase):
+    def test_a_table_is_drawn_and_everything_in_it_is_escaped(self):
+        html = answer_html('Stock:\n\n| Grade | <i>kg</i> |\n|---|--:|\n| <script>x</script> | 5 |\nDone <b>')
+        self.assertIn('<th>&lt;i&gt;kg&lt;/i&gt;</th>', html)
+        self.assertIn('<td>&lt;script&gt;x&lt;/script&gt;</td><td>5</td>', html)
+        self.assertIn('<div class="text">Done &lt;b&gt;</div>', html)
+        self.assertNotIn('---', html)
+
+    def test_a_lone_pipe_line_stays_text(self):
+        self.assertNotIn('<table', answer_html('| not a table |\nsecond line'))
+
+
+@override_settings(ANTHROPIC_API_KEY='test-key', MEDIA_ROOT=tempfile.mkdtemp())
+class UploadTests(TransactionTestCase):
+    def setUp(self):
+        self.client.force_login(User.objects.create_user('owner', is_staff=True))
+        self.url = reverse('assistant')
+
+    def post(self, **data):
+        full = {'answer': 'ok', 'queries': [], 'files': [], 'input_tokens': 1, 'output_tokens': 1}
+        with patch.object(assistant, 'ask', return_value=full) as ask:
+            self.client.post(self.url, {'question': 'read it', **data})
+        return ask
+
+    def test_a_csv_is_read_and_goes_along_with_the_follow_up(self):
+        ask = self.post(file=SimpleUploadedFile('../my list.csv', b'name,kg\nAcme,5'))
+        self.assertIn('Acme | 5', ask.call_args.args[2][0]['text'])
+        exchange = AssistantExchange.objects.get()
+        self.assertRegex(exchange.upload, r'^assistant/[0-9a-f]{32}/my list\.csv$')
+        ask = self.post(conversation=exchange.conversation)
+        self.assertIn('Acme | 5', ask.call_args.args[2][0]['text'])
+
+    def test_an_excel_file_and_a_photo(self):
+        book, sheet = Workbook(), BytesIO()
+        book.active.append(['Grade', 'kg'])
+        book.active.append(['EN8D', 7])
+        book.save(sheet)
+        ask = self.post(file=SimpleUploadedFile('s.xlsx', sheet.getvalue()))
+        self.assertIn('EN8D | 7', ask.call_args.args[2][0]['text'])
+        photo = BytesIO()
+        Image.new('RGBA', (3000, 1000)).save(photo, 'PNG')
+        ask = self.post(file=SimpleUploadedFile('p.png', photo.getvalue()))
+        self.assertEqual(ask.call_args.args[2][1]['source']['media_type'], 'image/jpeg')
+
+    def test_a_wrong_or_damaged_file_asks_nothing(self):
+        for name, data in [('a.exe', b'MZ'), ('a.pdf', b'hello'), ('a.xlsx', b'nope'), ('a.png', b'nope'),
+                           ('a.csv', b'x' * (10 * 1024 * 1024 + 1))]:
+            self.post(file=SimpleUploadedFile(name, data)).assert_not_called()
+        self.assertFalse(AssistantExchange.objects.exists())

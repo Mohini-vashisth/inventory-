@@ -12,6 +12,7 @@ from django.urls import reverse
 from django.utils.text import Truncator
 
 from .. import assistant
+from ..assistant_files import attachment_blocks, save_upload
 from ..decorators import redirect_to_admin_login, staff_required
 from ..models import AssistantExchange
 
@@ -54,6 +55,16 @@ def assistant_page(request):
         elif not question or len(question) > MAX_QUESTION_CHARS:
             messages.error(request, f'Type a question of up to {MAX_QUESTION_CHARS} characters.')
         else:
+            upload = ''
+            if request.FILES.get('file'):
+                try:
+                    upload = save_upload(request.FILES['file'])
+                except ValueError as error:
+                    messages.error(request, str(error))
+                    return redirect(f"{reverse('assistant')}?c={conversation}")
+            # Follow-up questions are about the same file, so the latest one in this chat goes along again.
+            latest_upload = upload or (mine.filter(conversation=conversation).exclude(upload='')
+                                       .order_by('-pk').values_list('upload', flat=True).first())
             reply_to = request.POST.get('reply_to', '')
             quoted = reply_to.isdigit() and mine.filter(pk=reply_to, conversation=conversation, error='').first()
             if quoted:   # kept in the question itself, so the chat, the log and later turns all show it
@@ -61,11 +72,12 @@ def assistant_page(request):
             earlier = mine.filter(conversation=conversation, error='').order_by('-pk')[:HISTORY_TURNS]
             history = [(x.question, x.answer) for x in reversed(earlier)]
             try:
-                result = assistant.ask(question, history)
+                result = assistant.ask(question, history, attachment_blocks(latest_upload) if latest_upload else ())
             except anthropic.APIError as error:
                 logger.warning('Assistant call failed: %s', error)
                 result = {'error': f'{type(error).__name__}: {error}'[:500]}
-            AssistantExchange.objects.create(user=request.user, conversation=conversation, question=question, **result)
+            AssistantExchange.objects.create(user=request.user, conversation=conversation, question=question,
+                                             upload=upload, **result)
         return redirect(f"{reverse('assistant')}?c={conversation}")
 
     wanted = request.GET.get('c')
