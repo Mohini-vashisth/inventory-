@@ -5,11 +5,11 @@
 :root {
   --ds-bg: #f3f4f2; --ds-surface: #ffffff; --ds-text: #1f2933; --ds-muted: #6b7280; --ds-border: #dfe3dd;
   --ds-accent: #2f7d5b; --ds-accent-dark: #256349; --ds-accent-soft: #eef3ef; --ds-danger: #b91c1c;
-  --ds-radius: 12px; --ds-shadow: 0 1px 3px rgba(31,41,51,0.10);
+  --ds-radius: 16px; --ds-shadow: 0 1px 2px rgba(31,41,51,0.05), 0 4px 14px rgba(31,41,51,0.06);
 }
-.ds { font-family: Arial, Helvetica, sans-serif; background: var(--ds-bg); color: var(--ds-text); min-height: 100vh; padding: 1.5rem 1rem; }
+.ds { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; line-height: 1.45; background: var(--ds-bg); color: var(--ds-text); min-height: 100vh; padding: 1.5rem 1rem; }
 .ds .page { width: 100%; max-width: 760px; margin: 0 auto; }
-.ds h1 { color: var(--ds-text); font-size: 1.5rem; font-weight: 700; margin-bottom: 0.3rem; }
+.ds h1 { color: var(--ds-text); letter-spacing: -0.02em; font-size: 1.65rem; font-weight: 700; margin-bottom: 0.3rem; }
 .ds .subtitle { color: var(--ds-muted); font-size: 0.92rem; margin-bottom: 1.5rem; }
 .ds .section-title { color: var(--ds-muted); }
 .ds .empty, .ds .muted { color: var(--ds-muted); }
@@ -41,6 +41,13 @@
   font-size: 0.95rem; font-weight: 600; cursor: pointer; text-decoration: none;
 }
 .ds .btn-submit:hover, .ds .btn-primary:hover { background: var(--ds-accent-dark); }
+
+/* Buttons and fields answer the pointer. */
+.ds .btn-submit, .ds .btn-primary, .ds .back-link, .ds .icon-btn { transition: background-color 0.15s, box-shadow 0.15s, transform 0.15s; }
+.ds .btn-submit:hover, .ds .btn-primary:hover, .ds .back-link:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(31,41,51,0.12); }
+.ds input, .ds select, .ds textarea, .ds button { font-family: inherit; }
+.ds tbody tr:hover td { background: #fafaf8; }
+@media (prefers-reduced-motion: reduce) { .ds * { transition: none !important; } .ds *:hover { transform: none !important; } }
 
 /* Top row of every page: back button(s) first, then the title underneath (replaces the old green header bar). */
 .ds .ds-top { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-bottom: 1.1rem; }

@@ -208,6 +208,19 @@ class AssistantPageTests(TransactionTestCase):
         page = self.client.get(self.url)
         self.assertEqual((page.context['chats'], page.context['recent_files']), ([], []))
 
+    def test_a_reply_quotes_your_own_answer_only(self):
+        with self.answering(answer='EN8D: 1,500 kg'):
+            page = self.client.post(self.url, {'question': 'stock?'}, follow=True)
+        self.assertContains(page, 'class="copy"')
+        first = AssistantExchange.objects.get()
+        with self.answering(answer='ok') as ask:
+            self.client.post(self.url, {'question': 'in tonnes', 'conversation': first.conversation, 'reply_to': first.pk})
+        self.assertEqual(ask.call_args.args[0], 'Replying to "EN8D: 1,500 kg":\nin tonnes')
+        self.client.force_login(User.objects.create_user('other', is_staff=True))
+        with self.answering(answer='ok') as ask:
+            self.client.post(self.url, {'question': 'show me', 'conversation': first.conversation, 'reply_to': first.pk})
+        self.assertEqual(ask.call_args.args[0], 'show me')
+
     def test_an_api_failure_is_logged_and_shown(self):
         error = anthropic.APIConnectionError(request=httpx2.Request('POST', 'https://example.invalid'))
         with patch.object(assistant, 'ask', side_effect=error), self.assertLogs('materials.views.assistant'):

@@ -9,6 +9,7 @@ from django.contrib import messages
 from django.db.models import Max, Min
 from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.utils.text import Truncator
 
 from .. import assistant
 from ..decorators import redirect_to_admin_login, staff_required
@@ -53,6 +54,10 @@ def assistant_page(request):
         elif not question or len(question) > MAX_QUESTION_CHARS:
             messages.error(request, f'Type a question of up to {MAX_QUESTION_CHARS} characters.')
         else:
+            reply_to = request.POST.get('reply_to', '')
+            quoted = reply_to.isdigit() and mine.filter(pk=reply_to, conversation=conversation, error='').first()
+            if quoted:   # kept in the question itself, so the chat, the log and later turns all show it
+                question = f'Replying to "{Truncator(quoted.answer.replace(chr(10), " ")).chars(200)}":\n{question}'
             earlier = mine.filter(conversation=conversation, error='').order_by('-pk')[:HISTORY_TURNS]
             history = [(x.question, x.answer) for x in reversed(earlier)]
             try:

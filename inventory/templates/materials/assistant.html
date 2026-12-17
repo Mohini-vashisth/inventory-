@@ -29,10 +29,18 @@
     details { margin-top: 0.7rem; font-size: 0.75rem; color: var(--ds-muted); }
     summary { cursor: pointer; }
     pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0.4rem 0; }
+    .actions { display: flex; gap: 0.4rem; margin-top: 0.7rem; }
+    .actions button { background: none; border: 1px solid #e2e4e0; border-radius: 999px; padding: 0.25rem 0.8rem; font: inherit; font-size: 0.75rem; color: var(--ds-muted); cursor: pointer; }
+    .actions button:hover { border-color: var(--ds-accent); color: var(--ds-accent); }
+    .replying { display: flex; gap: 0.6rem; align-items: center; justify-content: space-between; background: #fff; border-left: 3px solid #b4531f; border-radius: 6px; padding: 0.4rem 0.7rem; font-size: 0.8rem; color: var(--ds-muted); }
+    .replying[hidden] { display: none; }
+    .replying span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .replying button { background: none; border: 0; cursor: pointer; font-size: 1rem; }
+    .dock { position: sticky; bottom: 0; margin-top: auto; background: var(--ds-bg); }
     .starters { display: flex; flex-wrap: wrap; gap: 0.6rem; justify-content: center; margin: auto 0; padding: 1.5rem 0; }
     .starters button { background: #fff; border: 1px solid #e2e4e0; border-radius: 999px; padding: 0.6rem 1rem; font: inherit; cursor: pointer; }
     .starters button:hover { border-color: #b4531f; color: #b4531f; }
-    .composer { position: sticky; bottom: 0; margin-top: auto; padding: 0.75rem 0; background: #f3f4f2; display: flex; gap: 0.6rem; align-items: flex-end; }
+    .composer { padding: 0.75rem 0; display: flex; gap: 0.6rem; align-items: flex-end; }
     .ds .composer textarea { flex: 1; min-height: 3rem; height: 3rem; max-height: 10rem; resize: vertical; margin: 0; font-family: inherit; }
     .composer button { background: #b4531f; color: #fff; border: 0; border-radius: 10px; height: 3rem; padding: 0 1.4rem; font: inherit; font-weight: 600; cursor: pointer; }
     .composer button:disabled { opacity: 0.6; cursor: wait; }
@@ -58,7 +66,7 @@
     <a href="{% url 'assistant' %}?c=new" class="back-link">＋ New chat</a>
   </div>
   <h1>Assistant</h1>
-  <p class="subtitle">Ask about your stock, orders, queries, quotations and dispatch. It can only look, never change anything. Check important figures before acting on them.</p>
+  <p class="subtitle">Ask about your stock, orders, queries, quotations and dispatch. It can also answer general steel and business questions, and says when it does. It can only look, never change anything. Check important figures before acting on them.</p>
 
   {% for message in messages %}<div class="alert alert-{{ message.tags }}">{{ message }}</div>{% endfor %}
   {% if not ready %}<div class="alert alert-warning">The assistant is not set up yet: it has no API key.</div>{% endif %}
@@ -71,6 +79,12 @@
       {% if exchange.error %}<div class="error-msg">No answer: the assistant could not be reached. Please try again.</div>
       {% else %}<div class="answer">{{ exchange.answer }}</div>{% endif %}
       {% for path, name in exchange.file_links %}<a class="file" href="{% url 'serve_media' path %}"><b>XLSX</b> {{ name }} ⬇</a>{% endfor %}
+      {% if not exchange.error %}
+      <div class="actions">
+        <button type="button" class="copy">Copy</button>
+        {% if ready %}<button type="button" class="reply" data-id="{{ exchange.pk }}">Reply</button>{% endif %}
+      </div>
+      {% endif %}
       {% if exchange.queries %}
       <details><summary>What was looked up</summary>
         {% for query in exchange.queries %}<pre>{{ query.sql }}</pre>{% if query.error %}<div>Refused: {{ query.error }}</div>{% else %}<div>{{ query.rows }} row{{ query.rows|pluralize }}</div>{% endif %}{% endfor %}
@@ -90,12 +104,16 @@
     <button type="button">Make me a spreadsheet of all open orders</button>
   </div>
   {% endif %}
+  <div class="dock">
+  <div class="replying" hidden><span></span><button type="button" aria-label="Cancel reply">✕</button></div>
   <form method="post" action="{% url 'assistant' %}" class="composer" id="ask">
     {% csrf_token %}
     <input type="hidden" name="conversation" value="{{ conversation }}">
+    <input type="hidden" name="reply_to" value="">
     <textarea name="question" aria-label="Your question" placeholder="Ask a question…" maxlength="{{ max_chars }}" required></textarea>
     <button type="submit">Ask</button>
   </form>
+  </div>
   <script>
     (function () {
       var form = document.getElementById('ask'), box = form.elements.question, chat = document.getElementById('chat');
@@ -129,12 +147,31 @@
       document.querySelectorAll('.starters button').forEach(function (button) {
         button.addEventListener('click', function () { box.value = button.textContent; form.requestSubmit(); });
       });
+      var replying = document.querySelector('.replying');
+      function replyTo(id, text) {
+        form.elements.reply_to.value = id;
+        replying.querySelector('span').textContent = 'Replying to: ' + text;
+        replying.hidden = !id;
+      }
+      document.querySelectorAll('.reply').forEach(function (button) {
+        button.addEventListener('click', function () {
+          replyTo(button.dataset.id, button.closest('.bubble').querySelector('.answer').textContent);
+          box.focus();
+        });
+      });
+      replying.querySelector('button').addEventListener('click', function () { replyTo('', ''); box.focus(); });
       // Coming back with the browser's Back button must not show a stuck "Looking it up".
       window.addEventListener('pageshow', function (e) { if (e.persisted) location.reload(); });
       if (chat.children.length) window.scrollTo(0, document.body.scrollHeight);
     })();
   </script>
   {% endif %}
+  {% include "materials/_copy_link_script.html" %}
+  <script>
+    document.querySelectorAll('.copy').forEach(function (button) {
+      button.addEventListener('click', function () { copyLink(button.closest('.bubble').querySelector('.answer').textContent, button); });
+    });
+  </script>
   </div>
   <details class="panel" open>
     <summary>Recent files</summary>

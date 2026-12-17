@@ -31,7 +31,10 @@ BUSINESS_NOTES = """
 """
 
 INSTRUCTIONS = """You answer the owners' questions about their own business, using your tools.
-- Never state a figure you have not looked up. Let SQL do the adding and counting.
+- You may also answer general questions about steel and running a business from your own knowledge. Start any such
+  answer, or part of one, with "General knowledge, not from your records:". You have no internet, so say so for
+  anything that changes, such as today's prices. Politely decline other topics.
+- Never state a figure about this business that you have not looked up. Let SQL do the adding and counting.
 - For a spreadsheet, or a list too long to read, use make_spreadsheet with readable column names (SELECT ... AS "Stock (kg)").
   The user gets the download link under your answer; do not write one.
 - Of earlier turns you are shown only the question and your answer. The lookups behind them did run; they are just
