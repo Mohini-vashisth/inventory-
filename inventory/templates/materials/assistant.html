@@ -6,9 +6,12 @@
 {% block css %}
     /* Past chats, the chat, recent files. The conversation scrolls with the page, the question box stays at the bottom. */
     .ds .page { max-width: 1360px; display: grid; grid-template-columns: 220px minmax(0, 1fr) 220px; gap: 1.5rem; align-items: start; }
-    .main { min-height: calc(100vh - 2rem); display: flex; flex-direction: column; }
-    .panel { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto; margin: 0; font-size: 0.85rem; color: inherit; }
-    .panel summary { font-weight: 700; padding: 0.5rem 0; }
+    .main { min-height: calc(100vh - 3rem); display: flex; flex-direction: column; }
+    /* The side columns start with a row as tall as the button row, so both lists begin level with the "Assistant" heading. */
+    .side { position: sticky; top: 1rem; }
+    .side-top { height: 44px; margin-bottom: 1.1rem; }
+    .panel { max-height: calc(100vh - 7rem); overflow-y: auto; margin: 0; font-size: 0.85rem; color: inherit; }
+    .panel summary { font-weight: 700; padding: 0.45rem 0; }
     .panel a { display: block; padding: 0.45rem 0.6rem; border-radius: 8px; color: inherit; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .panel a:hover { background: var(--ds-accent-soft); }
     .panel a.current { background: #fff; border: 1px solid #e2e4e0; font-weight: 600; }
@@ -16,7 +19,9 @@
     .panel p { padding: 0.45rem 0.6rem; color: var(--ds-muted); }
     @media (max-width: 1100px) {
       .ds .page { display: flex; flex-direction: column; align-items: stretch; gap: 0.4rem; }
-      .panel { order: -1; position: static; max-height: 14rem; }
+      .side { order: -1; position: static; }
+      .side-top { height: auto; margin: 0; }
+      .panel { max-height: 14rem; }
       .main { min-height: 70vh; }
     }
     .turn { margin-bottom: 1.25rem; }
@@ -54,16 +59,18 @@
 
 {% block content %}
 <div class="page">
+  <div class="side">
+  <div class="side-top"><a href="{% url 'assistant' %}?c=new" class="back-link">＋ New chat</a></div>
   <details class="panel" open>
     <summary>Past chats</summary>
     {% for chat_id, title in chats %}
     <a href="{% url 'assistant' %}?c={{ chat_id }}"{% if chat_id == conversation %} class="current" aria-current="page"{% endif %} title="{{ title|truncatechars:200 }}">{{ title }}</a>
     {% empty %}<p>None yet.</p>{% endfor %}
   </details>
+  </div>
   <div class="main">
   <div class="ds-top">
     <a href="{% url 'staff_home' %}" class="back-link">← Back to dashboard</a>
-    <a href="{% url 'assistant' %}?c=new" class="back-link">＋ New chat</a>
   </div>
   <h1>Assistant</h1>
   <p class="subtitle">Ask about your stock, orders, queries, quotations and dispatch. It can also answer general steel and business questions, and says when it does. It can only look, never change anything. Check important figures before acting on them.</p>
@@ -173,6 +180,8 @@
     });
   </script>
   </div>
+  <div class="side">
+  <div class="side-top"></div>
   <details class="panel" open>
     <summary>Recent files</summary>
     {% for path, name, chat_id in recent_files %}
@@ -180,6 +189,7 @@
     <a class="made-in" href="{% url 'assistant' %}?c={{ chat_id }}">Open its chat</a>
     {% empty %}<p>Spreadsheets you ask for appear here.</p>{% endfor %}
   </details>
+  </div>
 </div>
 <script>
   if (window.matchMedia('(max-width: 1100px)').matches) document.querySelectorAll('.panel').forEach(function (p) { p.open = false; });
