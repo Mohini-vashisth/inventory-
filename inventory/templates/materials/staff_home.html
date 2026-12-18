@@ -20,6 +20,9 @@
     .tile:hover { transform: translateY(-6px); box-shadow: 0 15px 35px rgba(0,0,0,0.25); }
     .tile .icon { font-size: 2.6rem; margin-bottom: 0.8rem; }
     .tile h2 { color: #333; font-size: 1.1rem; }
+    .bottom { display: flex; justify-content: center; gap: 1.5rem; padding: 1rem 0; }
+    .bottom a { color: var(--ds-muted, #6b7280); text-decoration: none; font-size: 0.9rem; }
+    .bottom a:hover { color: var(--ds-accent, #2f7d5b); }
     @media (max-width: 640px) { .tiles { gap: 1rem; } .tile { width: 150px; } }
 {% endblock %}
 
@@ -41,8 +44,11 @@
     <a href="{% url 'query_dashboard' %}" class="tile-link"><div class="tile"><div class="icon">📞</div><h2>Queries</h2></div></a>
     <a href="{% url 'company_dashboard' %}" class="tile-link"><div class="tile"><div class="icon">🏢</div><h2>Customers</h2></div></a>
     <a href="{% url 'dispatch_planning' %}" class="tile-link"><div class="tile"><div class="icon">🚛</div><h2>Dispatch planning</h2></div></a>
-    <a href="/admin/" class="tile-link"><div class="tile"><div class="icon">⚙️</div><h2>Django Admin</h2></div></a>
-    <a href="{% url 'access_codes' %}" class="tile-link"><div class="tile"><div class="icon">🔑</div><h2>Access Codes</h2></div></a>
   </div>
+</div>
+
+<div class="bottom">
+  <a href="{% url 'access_codes' %}">🔑 Access Codes</a>
+  <a href="/admin/">⚙️ Django Admin</a>
 </div>
 {% endblock %}
