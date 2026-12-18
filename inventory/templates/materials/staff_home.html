@@ -20,9 +20,14 @@
     .tile:hover { transform: translateY(-6px); box-shadow: 0 15px 35px rgba(0,0,0,0.25); }
     .tile .icon { font-size: 2.6rem; margin-bottom: 0.8rem; }
     .tile h2 { color: #333; font-size: 1.1rem; }
-    .bottom { display: flex; justify-content: center; gap: 1.5rem; padding: 1rem 0; }
-    .bottom a { color: var(--ds-muted, #6b7280); text-decoration: none; font-size: 0.9rem; }
-    .bottom a:hover { color: var(--ds-accent, #2f7d5b); }
+    .gear { position: fixed; right: 1.25rem; bottom: 1.25rem; }
+    .gear summary { list-style: none; cursor: pointer; width: 2.75rem; height: 2.75rem; border-radius: 50%; display: flex;
+      align-items: center; justify-content: center; font-size: 1.4rem; background: #fff; box-shadow: 0 4px 12px rgba(0,0,0,0.18); }
+    .gear summary::-webkit-details-marker { display: none; }
+    .gear nav { position: absolute; right: 0; bottom: 3.5rem; background: #fff; border-radius: 10px; padding: 0.4rem;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.2); white-space: nowrap; }
+    .gear nav a { display: block; padding: 0.5rem 0.9rem; color: #333; text-decoration: none; border-radius: 6px; }
+    .gear nav a:hover { background: #f3f4f2; }
     @media (max-width: 640px) { .tiles { gap: 1rem; } .tile { width: 150px; } }
 {% endblock %}
 
@@ -47,8 +52,11 @@
   </div>
 </div>
 
-<div class="bottom">
-  <a href="{% url 'access_codes' %}">🔑 Access Codes</a>
-  <a href="/admin/">⚙️ Django Admin</a>
-</div>
+<details class="gear">
+  <summary title="Settings" aria-label="Settings">⚙️</summary>
+  <nav>
+    <a href="{% url 'access_codes' %}">🔑 Access Codes</a>
+    <a href="/admin/">Django Admin</a>
+  </nav>
+</details>
 {% endblock %}
